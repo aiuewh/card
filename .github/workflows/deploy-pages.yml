@@ -1,12 +1,11 @@
 name: Deploy DND Card Site to GitHub Pages
 
-# 一个 Pages 站点同时承载两类内容：
-#   1) 仓库根级的费伦地图终端等静态文件（直接拷贝）
-#   2) battle-forge/ 下的 Next.js 战斗前端（静态导出到 /battle-forge/ 子路径）
+# 一个 Pages 站点承载仓库根级的费伦地图终端等静态文件（直接拷贝）。
+# （battle-forge 战斗前端已于 2026-11-29 移除：卡内改用「模组地图」战术地图，
+#   前端源码归档在本地 DND/_backup/仓库战斗前端归档_20261129/。）
 #
 # 访问地址：
 #   https://<owner>.github.io/card/                     ← 地图终端等
-#   https://<owner>.github.io/card/battle-forge/        ← 战斗前端
 #
 # 前置：仓库 Settings → Pages → Source 选「GitHub Actions」。
 
@@ -15,7 +14,6 @@ on:
     branches: [main]
     # 只有站点内容变动才重建；纯文档改动不触发
     paths:
-      - 'battle-forge/**'
       - '*.html'
       - '*.js'
       - '*.jpg'
@@ -47,31 +45,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # ---------- 1) 战斗前端：静态导出到 battle-forge-dist/ ----------
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: battle-forge/package-lock.json
-
-      - name: Install frontend dependencies
-        working-directory: battle-forge
-        run: npm install --no-audit --no-fund
-
-      - name: Remove server-only routes (static export)
-        working-directory: battle-forge
-        run: rm -rf src/app/api
-
-      - name: Build battle-forge (static export)
-        working-directory: battle-forge
-        env:
-          EXPORT_MODE: "1"
-          # 子路径必须带仓库名：项目页地址是 /<repo>/，前端再挂在 /battle-forge 下
-          BASE_PATH: /${{ github.event.repository.name }}/battle-forge
-        run: npm run build:static
-
-      # ---------- 2) 组装站点根目录 ----------
+      # ---------- 组装站点根目录 ----------
       - name: Assemble site
         run: |
           set -euo pipefail
@@ -79,10 +53,7 @@ jobs:
           rm -rf "$SITE"
           mkdir -p "$SITE"
 
-          # 2a. 前端静态导出产物 → /battle-forge/
-          cp -r battle-forge/out "$SITE/battle-forge"
-
-          # 2b. 根级地图终端与数据文件
+          # 根级地图终端与数据文件
           #     *.js 已覆盖 _dataF.js / faerun_zh.js / name_zh.js；
           #     *.html 已覆盖 faerun_map_terminal.html 与「剑湾双城交互地图.html」
           shopt -s nullglob
@@ -90,7 +61,7 @@ jobs:
             [ -e "$item" ] && cp -r "$item" "$SITE/" || true
           done
 
-          # 2c. 贴图与地图资源目录（原样整目录拷贝，保持相对路径不变）
+          # 贴图与地图资源目录（原样整目录拷贝，保持相对路径不变）
           #     星球贴图 在 9274e77 已把各 *_2048x1024 收进子目录；这里按顶层目录整拷，
           #     不再枚举子目录名，避免以后重组贴图时 CI 静默漏拷。
           for dir in 星球贴图 费伦地图 无冬城地图 深水城地图 \
@@ -98,7 +69,7 @@ jobs:
             [ -d "$dir" ] && cp -r "$dir" "$SITE/" || true
           done
 
-          # 2d. 根目录没有 index.html 时生成一个入口页，避免直接访问 404
+          # 根目录没有 index.html 时生成一个入口页，避免直接访问 404
           if [ ! -f "$SITE/index.html" ]; then
             cat > "$SITE/index.html" <<'HTML'
           <!DOCTYPE html>
@@ -107,7 +78,6 @@ jobs:
           <style>body{font-family:system-ui,sans-serif;max-width:640px;margin:64px auto;padding:0 20px;line-height:1.9;color:#e8e2d4;background:#14110d}
           a{color:#e5bd7d}li{margin:6px 0}h1{font-size:20px}</style></head>
           <body><h1>D&amp;D 2024 · 站点索引</h1><ul>
-          <li><a href="./battle-forge/">⚔ 战斗前端（Battle Forge）</a></li>
           <li><a href="./faerun_map_terminal.html">🗺 费伦地图终端</a></li>
           <li><a href="./剑湾双城交互地图.html">🏙 剑湾双城交互地图</a></li>
           </ul></body></html>
@@ -116,9 +86,6 @@ jobs:
 
           echo "--- 站点根目录 ---"
           ls -la "$SITE" | head -40
-          echo "--- 前端入口校验 ---"
-          test -f "$SITE/battle-forge/index.html" || { echo "缺少 battle-forge/index.html"; exit 1; }
-          echo "battle-forge/index.html 存在"
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
